@@ -6,8 +6,8 @@ import { inngest } from "../inngest/index.js";
  //API to get playing movies from TMDB API
 export const getNowPlayingMovies = async (req, res)=>{
     try {
-        await axios.get('/*website*/', {
-            headers: {Authorization: `Bearer ${process.env}`}
+        const { data } = await axios.get('https://api.themoviedb.org/3/movie/now_playing', {
+            headers: {Authorization: `Bearer ${process.env.TMDB_API_KEY}`}
         })  
 
         const movies = data.results;
@@ -28,11 +28,11 @@ export const addShow = async (req, res) =>{
         if(!movie){
             //Fetch movie details and credits from TMDB API
             const [movieDetailsResponse, movieCreditsResponse] = await Promise.all([
-                axios.get(``, {
-                    headers: {Authorization: `Bearer ${process.env}`} }),
+                axios.get(`https://api.themoviedb.org/3/movie/${movieId}`, {
+                    headers: {Authorization: `Bearer ${process.env.TMDB_API_KEY}`} }),
                      
-                axios.get(``, {
-                    headers: {Authorization: `Bearer ${process.env}`} })
+                axios.get(`https://api.themoviedb.org/3/movie/${movieId}/credits`, {
+                    headers: {Authorization: `Bearer ${process.env.TMDB_API_KEY}`} })
                 ]);
 
                 const movieApiData = movieDetailsResponse.data;
@@ -97,10 +97,10 @@ export const getShows = async (req, res) =>{
         //filter unique shows
         const uniqueShows = new Set(shows.map(show => show.movie))
 
-        res.json({success: true, shows:WebGLVertexArrayObject.from(uniqueShows)})
+        res.json({success: true, shows: Array.from(uniqueShows)})
     } catch (error) {
         console.error(error);
-        res.json({success: false, message: "not authorized"});
+        res.json({success: false, message: error.message});
     }
 }
 

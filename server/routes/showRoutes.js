@@ -1,6 +1,7 @@
 import express from "express";
-import { addShow, getNowPlayingMovies, getShow, getShows } from "../controllers/showController";
-import { protectAdmin } from "../middleware/auth";
+
+import { protectAdmin } from "../middleware/auth.js";
+import { addShow, getNowPlayingMovies, getShow, getShows } from "../controllers/showController.js";
 
 const showRouter = express.Router();
 

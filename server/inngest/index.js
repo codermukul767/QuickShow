@@ -34,7 +34,7 @@ const syncUserDeletion = inngest.createFunction(
         await User.findByIdAndDelete(id)
     }
 )
-
+ 
 //Inngest Function to update user data to a database
 const syncUserUpdation = inngest.createFunction(
     {id: 'update-user-from-clerk'},
@@ -57,7 +57,7 @@ const syncUserUpdation = inngest.createFunction(
 const releaseSeatsAndDeleteBooking = inngest.createFunction(
     {id: 'release-seats-delete-booking'},
     {event: "app/checkpayment"},
-    async ([ event, step ])=>{
+    async ({ event, step})=>{
         const tenMinutesLater = new Date(Date.now() + 10 * 60 * 1000);
         await step.sleepUntil('wait-for-10-minutes', tenMinutesLater);
 
@@ -65,6 +65,7 @@ const releaseSeatsAndDeleteBooking = inngest.createFunction(
             const bookingId = event.data.bookingId;
             const booking = await Booking.findById(bookingId)
 
+            if(!booking) return;
             //If payment is not made, release seats and delete booking
             if(!booking.isPaid){
                 const show = await Show.findById(booking.show);
