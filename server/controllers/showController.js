@@ -61,29 +61,6 @@ const getOrCreateMovie = async (movieId) => {
   )
 }
 
-const createFallbackDateTime = (movieId) => {
-  const dateTime = {}
-  const today = new Date()
-
-  for (let offset = 1; offset <= 7; offset += 1) {
-    const selectedDate = new Date(today)
-    selectedDate.setDate(today.getDate() + offset)
-    const dateKey = selectedDate.toISOString().split('T')[0]
-    const times = [
-      new Date(`${dateKey}T13:00:00`),
-      new Date(`${dateKey}T16:30:00`),
-      new Date(`${dateKey}T19:45:00`),
-    ]
-
-    dateTime[dateKey] = times.map((time, index) => ({
-      time,
-      showId: `${movieId}-${dateKey}-${index + 1}`,
-    }))
-  }
-
-  return dateTime
-}
-
 export const getNowPlayingMovies = async (req, res) => {
   try {
     const movies = await fetchNowPlayingMovies()
@@ -245,8 +222,7 @@ export const getShow = async (req, res) => {
       dateTime[date].push({ time: show.showDateTime, showId: show._id })
     })
 
-    const hasDateTime = Object.keys(dateTime).length > 0
-    res.json({ success: true, movie, dateTime: hasDateTime ? dateTime : createFallbackDateTime(movieId) })
+    res.json({ success: true, movie, dateTime })
   } catch (error) {
     console.error(error)
     res.json({ success: false, message: error.message })

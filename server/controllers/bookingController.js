@@ -1,6 +1,7 @@
 import { inngest } from "../inngest/index.js";
 import Booking from "../models/Booking.js";
 import Show from "../models/Show.js";
+import mongoose from "mongoose";
 import stripe from 'stripe';
 
 export const createBooking = async (req, res) => {
@@ -15,6 +16,9 @@ export const createBooking = async (req, res) => {
 
         if (!showId || !Array.isArray(selectedSeats) || selectedSeats.length < 1 || selectedSeats.length > 5) {
             return res.status(400).json({ success: false, message: "Select between 1 and 5 seats" });
+        }
+        if (!mongoose.isValidObjectId(showId)) {
+            return res.status(400).json({ success: false, message: "Invalid show ID" });
         }
         if (new Set(selectedSeats).size !== selectedSeats.length || selectedSeats.some((seat) => !/^[A-J][1-9]$/.test(seat))) {
             return res.status(400).json({ success: false, message: "One or more selected seats are invalid" });
@@ -124,6 +128,10 @@ export const createBooking = async (req, res) => {
 
 export const getOccupiedSeats = async (req, res) => {
     try {
+        if (!mongoose.isValidObjectId(req.params.showId)) {
+            return res.status(400).json({ success: false, message: "Invalid show ID" });
+        }
+
         const showData = await Show.findById(req.params.showId);
         if (!showData) {
             return res.status(404).json({ success: false, message: "Show not found" });
