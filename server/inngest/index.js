@@ -10,8 +10,10 @@ export const inngest = new Inngest({ id: "movie-ticket-booking" });
 
 //Inngest Function to save user data to a database
 const syncUserCreation = inngest.createFunction(
-    {id: 'sync-user-from-clerk'},
-    {event: 'clerk/user.created'},
+    {
+        id: 'sync-user-from-clerk',
+        triggers: [{ event: 'clerk/user.created' }]
+    },
     async ({ event })=>{
         const {id, first_name, last_name, email_addresses, image_url} = event.data
         const userData = {
@@ -26,8 +28,10 @@ const syncUserCreation = inngest.createFunction(
 
 //Inngest Function to delete user data to a database
 const syncUserDeletion = inngest.createFunction(
-    {id: 'delete-user-from-clerk'},
-    {event: 'clerk/user.deleted'},
+    {
+        id: 'delete-user-from-clerk',
+        triggers: [{ event: 'clerk/user.deleted' }]
+    },
     async ({ event })=>{
         
         const {id} = event.data
@@ -37,8 +41,10 @@ const syncUserDeletion = inngest.createFunction(
  
 //Inngest Function to update user data to a database
 const syncUserUpdation = inngest.createFunction(
-    {id: 'update-user-from-clerk'},
-    {event: 'clerk/user.updated'},
+    {
+        id: 'update-user-from-clerk',
+        triggers: [{ event: 'clerk/user.updated' }]
+    },
     async ({ event })=>{
           const {id, first_name, last_name, email_addresses, image_url} = event.data
         const userData = {
@@ -55,8 +61,10 @@ const syncUserUpdation = inngest.createFunction(
 // Release reserved seats after the Stripe Checkout session has expired.
 
 const releaseSeatsAndDeleteBooking = inngest.createFunction(
-    {id: 'release-seats-delete-booking'},
-    {event: "app/checkpayment"},
+    {
+        id: 'release-seats-delete-booking',
+        triggers: [{ event: "app/checkpayment" }]
+    },
     async ({ event, step})=>{
         const paymentDeadline = new Date(Date.now() + 31 * 60 * 1000);
         await step.sleepUntil('wait-for-payment-deadline', paymentDeadline);
@@ -86,8 +94,10 @@ const releaseSeatsAndDeleteBooking = inngest.createFunction(
 
 // Inngest Function to send email when user books a show
 const sendBookingConfirmationEmail = inngest.createFunction(
-    {id: "send-booking-confirmation-email"},
-    {event: "app/show.booked"},
+    {
+        id: "send-booking-confirmation-email",
+        triggers: [{ event: "app/show.booked" }]
+    },
     async ({event, step})=>{
         const { bookingId } = event.data;
 
@@ -115,8 +125,10 @@ const sendBookingConfirmationEmail = inngest.createFunction(
 
 // Inngest Function to send remainders
 const sendShowRemainders = inngest.createFunction(
-    {id: "send-show-remainders"},
-    {cron: "0 */8 * * *"}, //Every 8 hours
+    {
+        id: "send-show-remainders",
+        triggers: [{ cron: "0 */8 * * *" }]
+    },
     async ({ step })=>{
         const now = new Date();
         const in8Hours = new Date(now.getTime() + 8 * 60 * 60 * 1000);
@@ -199,8 +211,10 @@ const sendShowRemainders = inngest.createFunction(
 
 // Inngest Function to send notifications when a new show is added
 const sendNewShowNotifications = inngest.createFunction(
-    {id: "send-new-show-notifications"},
-    {event: "app/show.added"},
+    {
+        id: "send-new-show-notifications",
+        triggers: [{ event: "app/show.added" }]
+    },
     async({ event })=>{
         const { movieTitle } = event.data;
 
