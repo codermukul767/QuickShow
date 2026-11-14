@@ -1,43 +1,47 @@
 import React from 'react'
+import { Link } from 'react-router-dom'
 import { assets } from '../assets/assets'
 
 const Footer = () => {
   return (
     <footer className="px-6 md:px-16 lg:px-36 mt-40 w-full text-gray-300">
-            <div className="flex flex-col md:flex-row justify-between w-full gap-10 border-b border-gray-500 pb-14">
-                <div className="md:max-w-96">
-                    <img alt="" class="h-11" src={assets.logo} />
-                    <p className="mt-6 text-sm">
-                        Lorem Ipsum has been the industry's standard dummy text ever since the 1500s, when an unknown printer took a galley of type and scrambled it to make a type specimen book.
-                    </p>
-                    <div className="flex items-center gap-2 mt-4">
-                        <img src={assets.googlePlay} alt="google play" className="h-9 w-auto" />
-                        <img src={assets.appStore} alt="app store" className="h-9 w-auto" />
-                    </div>
-                </div>
-                <div className="flex-1 flex items-start md:justify-end gap-20 md:gap-40">
-                    <div>
-                        <h2 className="font-semibold mb-5">Company</h2>
-                        <ul className="text-sm space-y-2">
-                            <li><a href="#">Home</a></li>
-                            <li><a href="#">About us</a></li>
-                            <li><a href="#">Contact us</a></li>
-                            <li><a href="#">Privacy policy</a></li>
-                        </ul>
-                    </div>
-                    <div>
-                        <h2 className="font-semibold mb-5">Get in touch</h2>
-                        <div className="text-sm space-y-2">
-                            <p>+1-234-567-890</p>
-                            <p>contact@example.com</p>
-                        </div>
-                    </div>
-                </div>
+      <div className="flex flex-col md:flex-row justify-between w-full gap-10 border-b border-gray-500 pb-14">
+        <div className="md:max-w-96">
+          <img alt="QuickShow logo" className="h-11" src={assets.logo} />
+          <p className="mt-6 text-sm leading-6 text-gray-300/90">
+            QuickShow brings the latest blockbusters, live showtimes, and seamless ticket booking to your fingertips.
+          </p>
+          <div className="mt-5 flex items-center gap-2">
+            <img src={assets.googlePlay} alt="google play" className="h-9 w-auto" />
+            <img src={assets.appStore} alt="app store" className="h-9 w-auto" />
+          </div>
+        </div>
+
+        <div className="flex-1 flex items-start md:justify-end gap-20 md:gap-40">
+          <div>
+            <h2 className="mb-5 font-semibold">Company</h2>
+            <ul className="space-y-2 text-sm text-gray-300/80">
+              <li><Link to="/">Home</Link></li>
+              <li><Link to="/movies">Movies</Link></li>
+              <li><Link to="/theaters">Theaters</Link></li>
+              <li><Link to="/releases">Releases</Link></li>
+            </ul>
+          </div>
+
+          <div>
+            <h2 className="mb-5 font-semibold">Get in touch</h2>
+            <div className="space-y-2 text-sm text-gray-300/80">
+              <p>+91-98765-43210</p>
+              <p>support@quickshow.app</p>
             </div>
-            <p className="pt-4 text-center text-sm pb-5">
-                Copyright {new Date().getFullYear()} ©. All Right Reserved.
-            </p>
-        </footer>
+          </div>
+        </div>
+      </div>
+
+      <p className="pb-5 pt-4 text-center text-sm">
+        Copyright {new Date().getFullYear()} ©. All Right Reserved.
+      </p>
+    </footer>
   )
 }
 

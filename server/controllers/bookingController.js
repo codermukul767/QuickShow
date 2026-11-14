@@ -1,114 +1,137 @@
 import { inngest } from "../inngest/index.js";
 import Booking from "../models/Booking.js";
-import Show from "../models/Show.js"
-import stripe from 'stripe'
+import Show from "../models/Show.js";
+import stripe from 'stripe';
 
-//Function to check availabilty of selected seats for a movie
-const checkSeatsAvailability = async (showId, selectedSeats) =>{
+export const createBooking = async (req, res) => {
+    let booking;
+    let checkoutSession;
+    let reservedSeats = false;
+
     try {
-        const showData = await Show.findById(showId)
-        if(!showData) return false;
+        const { userId } = req.auth();
+        const { showId, selectedSeats } = req.body;
+        const { origin } = req.headers;
 
-        const occupiedSeats = showData.occupiedSeats;
-
-        const isAnySeatTaken = selectedSeats.some(seat => occupiedSeats[seat]);
-
-        return !isAnySeatTaken;
-    } catch (error) {
-        console.log(error.message);
-        return false;
-    }
-}
-
-export const createBooking = async (req, res)=>{
-    try {
-        const {userId} = req.auth();
-        const {showId, selectedSeats} = req.body;
-        const {origin} = req.headers;
-
-        //Check if the seat is available for the selected show
-        const isAvailable = await checkSeatsAvailability(showId, selectedSeats)
-
-        if(!isAvailable){
-            return res.json({success: false, message:"Selected Seats are not available"})
+        if (!showId || !Array.isArray(selectedSeats) || selectedSeats.length < 1 || selectedSeats.length > 5) {
+            return res.status(400).json({ success: false, message: "Select between 1 and 5 seats" });
+        }
+        if (new Set(selectedSeats).size !== selectedSeats.length || selectedSeats.some((seat) => !/^[A-J][1-9]$/.test(seat))) {
+            return res.status(400).json({ success: false, message: "One or more selected seats are invalid" });
+        }
+        if (!origin) {
+            return res.status(400).json({ success: false, message: "Booking origin is missing" });
+        }
+        if (!process.env.STRIPE_SECRET_KEY) {
+            return res.status(500).json({ success: false, message: "Stripe is not configured" });
         }
 
-        //Get the show details
-        const showData = await Show.findById(showId).populate('movie');
+        const showData = await Show.findOne({
+            _id: showId,
+            showDateTime: { $gte: new Date() },
+        }).populate('movie');
+        if (!showData || !showData.movie) {
+            return res.status(404).json({ success: false, message: "Show not found or has already started" });
+        }
 
-        //Create a new Booking
-        const booking = await Booking.create({
+        booking = new Booking({
             user: userId,
             show: showId,
             amount: showData.showPrice * selectedSeats.length,
-            bookedSeats: selectedSeats
-        })
+            bookedSeats: selectedSeats,
+        });
 
-        selectedSeats.map((seat)=>{
-            showData.occupiedSeats[seat] = userId;
-        })
+        const unoccupiedSeats = Object.fromEntries(
+            selectedSeats.map((seat) => [`occupiedSeats.${seat}`, { $exists: false }])
+        );
+        const reservations = Object.fromEntries(
+            selectedSeats.map((seat) => [`occupiedSeats.${seat}`, booking._id.toString()])
+        );
+        const reservedShow = await Show.findOneAndUpdate(
+            { _id: showId, showDateTime: { $gte: new Date() }, ...unoccupiedSeats },
+            { $set: reservations },
+            { new: true }
+        );
+        if (!reservedShow) {
+            booking = null;
+            return res.status(409).json({ success: false, message: "One or more selected seats are no longer available" });
+        }
 
-        showData.markModified('occupiedSeats');
+        reservedSeats = true;
+        await booking.save();
 
-        await showData.save();
-
-        //Stripe Gateway Initialize
-        const stripeInstance = new stripe(process.env.STRIPE_SECRET_KEY)
-
-        //Creating line items to for Stripe
-        const line_items = [{
-            price_data:{
-                currency: 'usd',
-                product_data:{
-                    name: showData.movie.title
-                },
-                unit_amount: Math.floor(booking.amount) * 100
-            },
-            quantity: 1
-        }]
-
-        const session = await stripeInstance.checkout.sessions.create({
-            success_url: `${origin}/loading/my-bookings`,
-            cancel_url: `${origin}/my-bookings`,
-            line_items: line_items,
-            mode: 'payment',
-            metadata: {
-                bookingId: booking._id.toString()
-            },
-            expires_at: Math.floor(Date.now() / 1000) + 30 *  60, //Expires in 30 minutes
-
-        })
-
-        booking.paymentLink = session.url
-        await booking.save()
-
-        // Run Inngest Scheduler Function to check payment status after 10 minutes  
         await inngest.send({
             name: "app/checkpayment",
-            data: {
-                bookingId: booking._id.toString()
+            data: { bookingId: booking._id.toString() },
+        });
+
+        const stripeInstance = new stripe(process.env.STRIPE_SECRET_KEY);
+        checkoutSession = await stripeInstance.checkout.sessions.create({
+            success_url: `${origin}/loading/my-bookings`,
+            cancel_url: `${origin}/my-bookings`,
+            line_items: [{
+                price_data: {
+                    currency: 'usd',
+                    product_data: { name: showData.movie.title },
+                    unit_amount: Math.round(booking.amount * 100),
+                },
+                quantity: 1,
+            }],
+            mode: 'payment',
+            metadata: { bookingId: booking._id.toString() },
+            expires_at: Math.floor(Date.now() / 1000) + 30 * 60,
+        });
+
+        booking.paymentLink = checkoutSession.url;
+        await booking.save();
+
+        return res.json({ success: true, url: checkoutSession.url });
+    } catch (error) {
+        console.error('Booking creation failed:', error);
+
+        if (checkoutSession?.id) {
+            try {
+                const stripeInstance = new stripe(process.env.STRIPE_SECRET_KEY);
+                await stripeInstance.checkout.sessions.expire(checkoutSession.id);
+            } catch (expireError) {
+                console.error('Could not expire checkout session:', expireError);
             }
-        })
+        }
 
-        res.json({success: true, url: session.url})
+        if (booking) {
+            try {
+                await Booking.deleteOne({ _id: booking._id });
+                if (reservedSeats) {
+                    const ownedSeats = Object.fromEntries(
+                        booking.bookedSeats.map((seat) => [`occupiedSeats.${seat}`, booking._id.toString()])
+                    );
+                    const seatsToRelease = Object.fromEntries(
+                        booking.bookedSeats.map((seat) => [`occupiedSeats.${seat}`, ""])
+                    );
+                    await Show.updateOne(
+                        { _id: booking.show, ...ownedSeats },
+                        { $unset: seatsToRelease }
+                    );
+                }
+            } catch (cleanupError) {
+                console.error('Could not roll back failed booking:', cleanupError);
+            }
+        }
 
-    } catch (error) {
-        console.log(error.message);
-        res.json({success:false, message: error.message})
+        return res.status(500).json({ success: false, message: error.message });
     }
-}
+};
 
-export const getOccupiedSeats = async (req, res)=>{
+export const getOccupiedSeats = async (req, res) => {
     try {
-        const {showId} = req.params;
-        const showData = await Show.findById(showId)
+        const showData = await Show.findById(req.params.showId);
+        if (!showData) {
+            return res.status(404).json({ success: false, message: "Show not found" });
+        }
 
-        const occupiedSeats = Object.keys(showData.occupiedSeats)
-
-        res.json({success: true, occupiedSeats})
-
+        return res.json({ success: true, occupiedSeats: Object.keys(showData.occupiedSeats) });
     } catch (error) {
-        console.log(error.message);
-        res.json({success: false, message: error.message})
+        console.error('Could not load occupied seats:', error);
+        return res.status(500).json({ success: false, message: error.message });
     }
-}
+};

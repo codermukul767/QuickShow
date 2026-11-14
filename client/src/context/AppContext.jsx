@@ -1,91 +1,120 @@
-import { createContext, useContext, useEffect, useState } from "react";
-import axios from "axios"; 
-import { useAuth, useUser } from "@clerk/clerk-react";
-import { useLocation, useNavigate } from "react-router-dom";
-import toast from 'react-hot-toast';
 
+import { useCallback, useEffect, useState } from 'react'
+import axios from 'axios'
+import { useAuth, useUser } from '@clerk/clerk-react'
+import { useNavigate } from 'react-router-dom'
+import toast from 'react-hot-toast'
+import { AppContext } from './appContext'
 
 axios.defaults.baseURL = import.meta.env.VITE_BASE_URL
 
-export const AppContext = createContext()
+export const AppProvider = ({ children }) => {
+  const [isAdmin, setIsAdmin] = useState(false)
+  const [isAdminChecked, setIsAdminChecked] = useState(false)
+  const [adminCheckError, setAdminCheckError] = useState('')
+  const [shows, setShows] = useState([])
+  const [favoriteMovies, setFavoriteMovies] = useState([])
 
-export const AppProvider = ({ children })=>{
+  const image_base_url = import.meta.env.VITE_TMDB_IMAGE_BASE_URL
 
-    const [isAdmin, setIsAdmin] = useState(false)
-    const [shows, setShows] = useState([])
-    const [favoriteMovies, setFavoriteMovies] = useState([])
+  const { user } = useUser()
+  const { getToken, isLoaded: authLoaded, isSignedIn, sessionId } = useAuth()
+  const navigate = useNavigate()
 
-    const image_base_url = import.meta.env.VITE_TMDB_IMAGE_BASE_URL;
+  const fetchIsAdmin = useCallback(async () => {
+    setIsAdminChecked(false)
+    setAdminCheckError('')
+    try {
+      if (!sessionId) {
+        throw new Error('No active Clerk session was found. Sign out and sign back in, then try again.')
+      }
 
-    const {user} = useUser()
-    const {getToken} = useAuth()
-    const location = useLocation()
-    const navigate = useNavigate()
-     
-    const fetchIsAdmin = async ()=>{
-        try {
-           const {data} = await axios.get('/api/admin/is-admin', {headers: {Authorization: `Bearer ${await getToken()}`}})
-           setIsAdmin(data.isAdmin) 
+      const token = await getToken()
+      if (!token) {
+        throw new Error('Clerk did not provide a session token. Sign out and sign back in, then try again.')
+      }
 
-           if(!data.isAdmin && location.pathname.startsWith('/admin')){
-            navigate('/')
-            toast.error('You are not authorized to access admin dashboard')
-           }
-        } catch (error) {
-            console.error(error)
-        }
+      const { data } = await axios.get('/api/admin/is-admin', {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (!data.success || typeof data.isAdmin !== 'boolean') {
+        throw new Error(data.message || 'Could not verify admin access.')
+      }
+      setIsAdmin(data.isAdmin)
+      return data.isAdmin
+    } catch (error) {
+      console.error(error.message)
+      setIsAdmin(false)
+      setAdminCheckError(error.response?.data?.message || error.message || 'Could not verify admin access.')
+      return false
+    } finally {
+      setIsAdminChecked(true)
     }
+  }, [getToken, sessionId])
 
-    const fetchShows = async ()=>{
-        try{
-            const { data } = await axios.get('/api/show/all')
-            if(data.success){
-                setShows(data.shows)
-            }else{
-                toast.error(data.message)
-            }
-        } catch(error){
-            console.error(error)
-        }
+  const fetchShows = useCallback(async () => {
+    try {
+      const { data } = await axios.get('/api/show/all')
+      if (data.success) {
+        setShows(data.shows)
+      } else {
+        toast.error(data.message)
+      }
+    } catch (error) {
+      console.error(error)
     }
+  }, [])
 
-    const fetchFavoriteMovies = async ()=>{
-        try {
-            const { data } = await axios.get('/api/user/favorites', {headers: {Authorization : `Bearer ${await getToken()}`}})
+  const fetchFavoriteMovies = useCallback(async () => {
+    try {
+      const { data } = await axios.get('/api/user/favorites', {
+        headers: { Authorization: 'Bearer ' + (await getToken()) },
+      })
 
-            if(data.success){
-                setFavoriteMovies(data.movies)
-            }else{
-                toast.error(data.message)
-            }
-        } catch (error) {
-            
-        }
+      if (data.success) {
+        setFavoriteMovies(data.movies)
+      } else {
+        toast.error(data.message)
+      }
+    } catch (error) {
+      console.error(error)
     }
+  }, [getToken])
 
-    useEffect(()=>{
-        fetchShows()
-    },[]) 
+  useEffect(() => {
+    fetchShows()
+  }, [fetchShows])
 
-    useEffect(()=>{
-        if(user){
-            fetchIsAdmin()
-            fetchFavoriteMovies()
-        }
-    }, [user])
-     
-    
-    const value = {
-        axios,
-        fetchIsAdmin,
-        user, getToken, navigate, isAdmin, shows,
-        favoriteMovies, fetchFavoriteMovies, image_base_url
+  useEffect(() => {
+    if (!authLoaded) return
+
+    if (isSignedIn && user) {
+      fetchIsAdmin()
+      fetchFavoriteMovies()
+    } else {
+      setIsAdmin(false)
+      setIsAdminChecked(true)
+      setAdminCheckError('')
+      setFavoriteMovies([])
     }
-    return (
-        <AppContext.Provider value={value}>
-            { children }
-        </AppContext.Provider>
-    )
+  }, [authLoaded, fetchFavoriteMovies, fetchIsAdmin, isSignedIn, user])
+
+  const value = {
+    axios,
+    fetchIsAdmin,
+    user,
+    getToken,
+    navigate,
+    isAdmin,
+    isAdminChecked,
+    adminCheckError,
+    shows,
+    favoriteMovies,
+    fetchFavoriteMovies,
+    image_base_url,
+  }
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>
 }
 
-export const useAppContext = ()=> useContext(AppContext)
+export default AppProvider

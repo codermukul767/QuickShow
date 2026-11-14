@@ -52,14 +52,14 @@ const syncUserUpdation = inngest.createFunction(
     }
 )
 
-// Inngest Function to cancel booking and release seats of show after 10 minutes of booking created if payment is not made
+// Release reserved seats after the Stripe Checkout session has expired.
 
 const releaseSeatsAndDeleteBooking = inngest.createFunction(
     {id: 'release-seats-delete-booking'},
     {event: "app/checkpayment"},
     async ({ event, step})=>{
-        const tenMinutesLater = new Date(Date.now() + 10 * 60 * 1000);
-        await step.sleepUntil('wait-for-10-minutes', tenMinutesLater);
+        const paymentDeadline = new Date(Date.now() + 31 * 60 * 1000);
+        await step.sleepUntil('wait-for-payment-deadline', paymentDeadline);
 
         await step.run('check-payment-status', async ()=>{
             const bookingId = event.data.bookingId;
@@ -69,11 +69,15 @@ const releaseSeatsAndDeleteBooking = inngest.createFunction(
             //If payment is not made, release seats and delete booking
             if(!booking.isPaid){
                 const show = await Show.findById(booking.show);
-                booking.bookedSeats.forEach((seat)=>{
-                    delete show.occupiedSeats[seat]
-                });
-                show.markModified('occupiedSeats')
-                await show.save()
+                if (show) {
+                    booking.bookedSeats.forEach((seat)=>{
+                        if (show.occupiedSeats[seat] === booking._id.toString()) {
+                            delete show.occupiedSeats[seat]
+                        }
+                    });
+                    show.markModified('occupiedSeats')
+                    await show.save()
+                }
                 await Booking.findByIdAndDelete(booking._id)
             }
         })
@@ -100,7 +104,7 @@ const sendBookingConfirmationEmail = inngest.createFunction(
             <p>Your booking for <strong style="color: #F84565;">"${booking.show.movie.title}"</strong> is confirmed.</p>
             <p>
                 <strong>Date:</strong> ${new Date(booking.show.showDateTime).toLocaleDateString('en-US', { timeZone: 'Asia/Kolkata' })}</br>
-                <strong>Time:</strong> ${new Date(booking.show.showDateTime).toLocaleDateString('en-US', { timeZone: 'Asia/Kolkata' })}
+                <strong>Time:</strong> ${new Date(booking.show.showDateTime).toLocaleTimeString('en-US', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' })}
             </p>
             <p>Enjoy the show!</p>
             <p>Thanks for booking with us!<br/>-QuickShow Team</p>
@@ -121,25 +125,36 @@ const sendShowRemainders = inngest.createFunction(
         //Prepare reminder tasks
         const reminderTasks = await step.run("prepare-reminder-tasks", async ()=>{
             const shows = await Show.find({
-                showTime: { $gte: windowStart, $lte: in8Hours },
+                showDateTime: { $gte: windowStart, $lte: in8Hours },
             }).populate('movie');
+
+            const bookings = await Booking.find({
+                show: { $in: shows.map((show) => show._id) },
+                isPaid: true,
+            }).populate('user');
+            const bookingsByShow = new Map();
+            for (const booking of bookings) {
+                const showId = String(booking.show);
+                const showBookings = bookingsByShow.get(showId) || [];
+                showBookings.push(booking);
+                bookingsByShow.set(showId, showBookings);
+            }
 
             const tasks = [];
 
             for(const show of shows){
-                if(!show.movie || !show.occupiedSeats) continue;
+                if(!show.movie) continue;
 
-                const userIds = [...new Set(Object.values(show.occupiedSeats))];
-                if(userIds.length === 0) continue;
-
-                const users = await User.find({_id: {$in: userIds}}).select("name email");
-
-                for(const user of users){
+                const notifiedUsers = new Set();
+                for(const booking of bookingsByShow.get(String(show._id)) || []){
+                    const user = booking.user;
+                    if(!user?.email || notifiedUsers.has(String(user._id))) continue;
+                    notifiedUsers.add(String(user._id));
                     tasks.push({
                         userEmail: user.email,
                         userName: user.name,
                         movieTitle: show.movie.title,
-                        showTime: show.showTime,
+                        showTime: show.showDateTime,
                     })
                 }
             }
@@ -162,7 +177,7 @@ const sendShowRemainders = inngest.createFunction(
             <h3 style="color: #F84565;">"${task.movieTitle}"</h3>
             <p>
                 is scheduled for <strong>${new Date(task.showTime).toLocaleDateString('en-US', { timeZone: 'Asia/Kolkata' })}</strong> at
-                <strong> ${new Date(task.showTime).toLocaleDateString('en-US', { timeZone: 'Asia/Kolkata' })}</strong>
+                <strong> ${new Date(task.showTime).toLocaleTimeString('en-US', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' })}</strong>
             </p>
             <p>It starts in approximately <strong>8 hours</strong> - make sure you're ready!</p>
             <p>Enjoy the show!<br/>-QuickShow Team</p>
@@ -199,7 +214,7 @@ const sendNewShowNotifications = inngest.createFunction(
             const body=`<div style="font-family: Arial, sans-serif; padding: 20px;">
                 <h2>Hi ${userName},</h2>
                 <p>We've just added a new show to our library:</p>
-                <h3 style:"color: #F84565;">"${movieTitle}"</h3>
+                <h3 style="color: #F84565;">"${movieTitle}"</h3>
                 <p>Visit our websites</p>
                 <br/>
                 <p>Thanks, <br/> QuickShow Team</p>
