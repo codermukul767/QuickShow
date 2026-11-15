@@ -67,7 +67,7 @@ export const getNowPlayingMovies = async (req, res) => {
     res.json({ success: true, movies })
   } catch (error) {
     console.error(error)
-    res.json({ success: false, message: error.message })
+    return res.status(500).json({ success: false, message: error.message })
   }
 }
 
@@ -172,7 +172,7 @@ export const addShow = async (req, res) => {
     res.json({ success: true, message: 'Show Added successfully.' })
   } catch (error) {
     console.error(error)
-    res.json({ success: false, message: error.message })
+    return res.status(500).json({ success: false, message: error.message })
   }
 }
 
@@ -202,13 +202,17 @@ export const getShows = async (req, res) => {
     return res.json({ success: true, shows: movies })
   } catch (error) {
     console.error(error)
-    res.json({ success: false, message: error.message })
+    return res.status(500).json({ success: false, message: error.message })
   }
 }
 
 export const getShow = async (req, res) => {
   try {
     const { movieId } = req.params
+    if (!/^\d+$/.test(movieId)) {
+      return res.status(400).json({ success: false, message: 'Invalid movie ID.' })
+    }
+
     const shows = await Show.find({ movie: movieId, showDateTime: { $gte: new Date() } })
 
     const movie = await getOrCreateMovie(movieId)
@@ -225,6 +229,6 @@ export const getShow = async (req, res) => {
     res.json({ success: true, movie, dateTime })
   } catch (error) {
     console.error(error)
-    res.json({ success: false, message: error.message })
+    return res.status(500).json({ success: false, message: error.message })
   }
 }
