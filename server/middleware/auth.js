@@ -1,14 +1,57 @@
 import { clerkClient } from "@clerk/express";
+import User from "../models/User.js";
 
-export const protectUser = (req, res, next) => {
+export const protectUser = async (req, res, next) => {
+    let userId;
     try {
-        if (!req.auth().userId) {
-            return res.status(401).json({ success: false, message: "Authentication required" });
-        }
-        next();
+        ({ userId } = req.auth());
     } catch {
         return res.status(401).json({ success: false, message: "Authentication required" });
     }
+
+    if (!userId) {
+        return res.status(401).json({ success: false, message: "Authentication required" });
+    }
+
+    try {
+        if (await User.exists({ _id: userId })) {
+            return next();
+        }
+    } catch (error) {
+        console.error("Unable to check MongoDB for authenticated user:", error);
+        return res.status(500).json({ success: false, message: "Could not check the account in the database" });
+    }
+
+    let clerkUser;
+    try {
+        clerkUser = await clerkClient.users.getUser(userId);
+    } catch (error) {
+        console.error("Unable to load authenticated Clerk user:", error);
+        return res.status(503).json({ success: false, message: "Could not verify this account with Clerk" });
+    }
+
+    const email = clerkUser.emailAddresses.find(
+        (address) => address.id === clerkUser.primaryEmailAddressId
+    )?.emailAddress || clerkUser.emailAddresses[0]?.emailAddress;
+
+    if (!email) {
+        return res.status(422).json({ success: false, message: "This account does not have an email address" });
+    }
+
+    const name = [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(" ") || email;
+
+    try {
+        await User.findByIdAndUpdate(
+            userId,
+            { $set: { name, email, image: clerkUser.imageUrl } },
+            { upsert: true, runValidators: true }
+        );
+    } catch (error) {
+        console.error("Unable to sync authenticated user to MongoDB:", error);
+        return res.status(500).json({ success: false, message: "Could not sync this account to the database" });
+    }
+
+    return next();
 };
 
 export const protectAdmin = async (req, res, next)=>{
