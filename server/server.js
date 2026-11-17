@@ -1,15 +1,18 @@
 import express from 'express';
 import cors from 'cors';
 import 'dotenv/config';
+import { createRequire } from 'node:module';
 import connectDB from './configs/db.js';
 import { clerkMiddleware } from '@clerk/express';
-import { serve } from "inngest/express";
 import { inngest, functions } from "./inngest/index.js";
 import showRouter from './routes/showRoutes.js';
 import bookingRouter from './routes/bookingRoutes.js';
 import adminRouter from './routes/adminRoutes.js';
 import userRouter from './routes/userRoutes.js';
 import { stripeWebhooks } from './controllers/stripeWebhooks.js';
+
+const require = createRequire(import.meta.url);
+const { serve } = require('inngest/express');
 
 const app = express();
 const port = process.env.PORT || 3000;
