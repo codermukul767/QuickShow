@@ -15,7 +15,7 @@ const app = express();
 const port = process.env.PORT || 3000;
 
 
-await connectDB()
+// await connectDB()
 
 //Stripe Webhooks Route
 app.use('/api/stripe', express.raw({type: 'application/json'}), stripeWebhooks)
@@ -33,8 +33,34 @@ app.use('/api/booking', bookingRouter)
 app.use('/api/admin', adminRouter)
 app.use('/api/user',userRouter)
 
+// if (!process.env.VERCEL) {
+//     app.listen(port, ()=> console.log(`Server listening at http://localhost:${port}`));
+// }
+
 if (!process.env.VERCEL) {
-    app.listen(port, ()=> console.log(`Server listening at http://localhost:${port}`));
+    connectDB()
+        .then(() => {
+            app.listen(port, () => {
+                console.log(`Server listening at http://localhost:${port}`);
+            });
+        })
+        .catch((error) => {
+            console.error('Database connection failed:', error);
+            process.exit(1);
+        });
 }
 
-export default app;
+// export default app;
+export default async function handler(req, res) {
+    try {
+        await connectDB();
+        return app(req, res);
+    } catch (error) {
+        console.error('Server initialization failed:', error);
+
+        return res.status(500).json({
+            success: false,
+            message: 'Server initialization failed'
+        });
+    }
+}
