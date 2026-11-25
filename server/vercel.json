@@ -7,7 +7,7 @@
             "config": {
                 "includeFiles": [
                     "dist/**",
-                    "node_modules/inngest/**"
+                    "node_modules/inngest/**/*"
                 ]
             }
         }
