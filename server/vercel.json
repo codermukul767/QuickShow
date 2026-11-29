@@ -5,7 +5,7 @@
             "src": "server.js",
             "use": "@vercel/node",
             "config": {
-                "includeFiles": [
+                   "includeFiles": [
                     "dist/**",
                     "node_modules/inngest/**/*",
                     "server/node_modules/inngest/**/*"
