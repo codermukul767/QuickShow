@@ -6,9 +6,7 @@
             "use": "@vercel/node",
             "config": {
                    "includeFiles": [
-                    "dist/**",
-                    "node_modules/inngest/**/*",
-                    "server/node_modules/inngest/**/*"
+                    "node_modules/inngest/**/*"
                 ]
             }
         }
