@@ -58,11 +58,14 @@ export default async function handler(req, res) {
         await connectDB();
         return app(req, res);
     } catch (error) {
-        console.error('Server initialization failed:', error);
+        console.error('Vercel Handler Error:', error);
 
         return res.status(500).json({
             success: false,
-            message: 'Server initialization failed'
+            message: 'Server initialization failed',
+            error: process.env.NODE_ENV === 'development'
+                ? error.message
+                : undefined
         });
     }
 }
